@@ -245,8 +245,8 @@
     let otpVerified = false;
     let lastOtpSentAt = 0;
     function normalizePhone(value) {
-      const cleaned = String(value || "").replace(/[\\s().-]/g, "");
-      return /^\\+[1-9]\\d{7,14}$/.test(cleaned) ? cleaned : "";
+      const cleaned = String(value || "").replace(/[\s().-]/g, "");
+      return /^\+[1-9]\d{7,14}$/.test(cleaned) ? cleaned : "";
     }
     function openOtpFlow(mode) {
       otpMode = mode;
@@ -312,7 +312,7 @@
 
     $("verifyOtpButton").addEventListener("click", async () => {
       const token = $("otpCode").value.trim();
-      if (!/^\\d{6}$/.test(token)) {
+      if (!/^\d{6}$/.test(token)) {
         $("otpMessage").textContent = "Saisissez le code à 6 chiffres reçu par SMS.";
         $("otpMessage").className = "auth-message error";
         return;
