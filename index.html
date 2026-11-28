@@ -25,29 +25,28 @@
       <h1>Heureux de vous revoir.</h1>
       <p>Connectez-vous pour consulter les réponses de vos invités et préparer votre grand jour.</p>
       <form id="loginForm">
-        <div class="form-group"><label for="email">Adresse e-mail</label><input id="email" type="email" autocomplete="username" placeholder="vous@exemple.com" required></div>
+        <div class="form-group"><label for="phone">Numéro de téléphone</label><input id="phone" type="tel" autocomplete="username" placeholder="+243 9XX XXX XXX" required></div>
         <div class="form-group"><label for="password">Mot de passe</label><input id="password" type="password" autocomplete="current-password" placeholder="Votre mot de passe" required></div>
         <button id="loginButton" class="button" type="submit">Se connecter</button>
         <div id="loginMessage" class="notice" role="alert"></div>
       </form>
-      <button id="forgotPasswordLink" class="text-link" type="button">Mot de passe oublié ?</button>
-      <form id="forgotPasswordForm" class="auth-form" hidden>
-        <div class="eyebrow" style="margin-top:22px">Récupération du compte</div>
-        <h2 style="font-family:Georgia,serif;font-weight:400;font-size:25px;margin:12px 0">Réinitialiser votre mot de passe</h2>
-        <p>Entrez votre adresse e-mail. Si un compte y est associé, vous recevrez un lien pour choisir un nouveau mot de passe.</p>
-        <div class="form-group"><label for="resetEmail">Adresse e-mail</label><input id="resetEmail" type="email" autocomplete="email" placeholder="vous@exemple.com" required></div>
-        <button id="resetEmailButton" class="button" type="submit">Envoyer le lien</button>
-        <div id="resetEmailMessage" class="auth-message" role="status"></div>
-        <button id="backToLoginFromReset" class="text-link" type="button">Retour à la connexion</button>
-      </form>
-      <form id="recoveryForm" class="auth-form" hidden>
+      <button id="activateLink" class="text-link" type="button">Première connexion / Activer mon compte</button>
+      <br><button id="forgotPasswordLink" class="text-link" type="button">Mot de passe oublié ?</button>
+      <form id="otpFlowForm" class="auth-form" hidden>
         <div class="eyebrow" style="margin-top:22px">Sécurité du compte</div>
-        <h2 style="font-family:Georgia,serif;font-weight:400;font-size:25px;margin:12px 0">Choisissez un nouveau mot de passe</h2>
-        <p>Votre lien de récupération est validé. Saisissez votre nouveau mot de passe ci-dessous.</p>
-        <div class="form-group"><label for="newPassword">Nouveau mot de passe</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="8 caractères minimum" required></div>
-        <div class="form-group"><label for="confirmNewPassword">Confirmer le mot de passe</label><input id="confirmNewPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Retapez votre mot de passe" required></div>
-        <button id="updatePasswordButton" class="button" type="submit">Enregistrer le nouveau mot de passe</button>
-        <div id="recoveryMessage" class="auth-message" role="status"></div>
+        <h2 id="otpTitle" style="font-family:Georgia,serif;font-weight:400;font-size:25px;margin:12px 0">Vérifier votre numéro</h2>
+        <p id="otpDescription">Un code à usage unique sera envoyé par SMS au numéro associé à votre compte.</p>
+        <div class="form-group" id="otpPhoneGroup"><label for="otpPhone">Numéro de téléphone</label><input id="otpPhone" type="tel" autocomplete="tel" placeholder="+243 9XX XXX XXX" required></div>
+        <button id="sendOtpButton" class="button" type="button">Envoyer le code SMS</button>
+        <div class="form-group" id="otpCodeGroup" hidden><label for="otpCode">Code reçu par SMS</label><input id="otpCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Code à 6 chiffres"></div>
+        <button id="verifyOtpButton" class="button" type="button" hidden>Vérifier le code</button>
+        <div id="newPasswordGroup" hidden>
+          <div class="form-group"><label for="newPassword">Créer un mot de passe (8 caractères minimum)</label><input id="newPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Nouveau mot de passe"></div>
+          <div class="form-group"><label for="confirmNewPassword">Confirmer le mot de passe</label><input id="confirmNewPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Retapez le mot de passe"></div>
+          <button id="updatePasswordButton" class="button" type="button">Enregistrer mon mot de passe</button>
+        </div>
+        <div id="otpMessage" class="auth-message" role="status"></div>
+        <button id="backToLogin" class="text-link" type="button">Retour à la connexion</button>
       </form>
       <div class="statusline">Accès réservé aux clients de Hope Collection.</div>
     </div>
@@ -90,7 +89,7 @@
     // La sécurité des données repose sur les politiques RLS de Supabase.
     const SUPABASE_URL = "https://jxldnyoayvhxjwfkjens.supabase.co";
     const SUPABASE_KEY = "sb_publishable_qGHcuSmy3gsz4kKInkHdzw_wyJTSC08";
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
     let guests = [];
     let guestbookMessages = [];
 
@@ -224,14 +223,147 @@
       $("loginMessage").textContent = "";
       $("loginButton").disabled = true;
       $("loginButton").textContent = "Connexion…";
-      const {data,error} = await supabaseClient.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});
+      const phone = normalizePhone($("phone").value);
+      if (!phone) {
+        $("loginMessage").textContent = "Entrez un numéro au format international, par exemple +243 976 958 158.";
+        $("loginButton").disabled = false;
+        $("loginButton").textContent = "Se connecter";
+        return;
+      }
+      const {data,error} = await supabaseClient.auth.signInWithPassword({phone,password:$("password").value});
       $("loginButton").disabled = false;
       $("loginButton").textContent = "Se connecter";
       if (error) {
-        $("loginMessage").textContent = "Connexion impossible : vérifiez votre adresse e-mail et votre mot de passe.";
+        $("loginMessage").textContent = "Connexion impossible : vérifiez votre numéro et votre mot de passe. Pour une première connexion, activez votre compte.";
         return;
       }
       await showSession(data.session);
+    });
+
+    let otpMode = "activate";
+    let otpPhoneValue = "";
+    let otpVerified = false;
+    let lastOtpSentAt = 0;
+    function normalizePhone(value) {
+      const cleaned = String(value || "").replace(/[\\s().-]/g, "");
+      return /^\\+[1-9]\\d{7,14}$/.test(cleaned) ? cleaned : "";
+    }
+    function openOtpFlow(mode) {
+      otpMode = mode;
+      otpPhoneValue = "";
+      otpVerified = false;
+      $("otpPhone").value = $("phone").value.trim();
+      $("otpCode").value = "";
+      $("otpPhone").disabled = false;
+      $("otpPhoneGroup").hidden = false;
+      $("sendOtpButton").hidden = false;
+      $("sendOtpButton").disabled = false;
+      $("sendOtpButton").textContent = "Envoyer le code SMS";
+      $("otpCodeGroup").hidden = true;
+      $("verifyOtpButton").hidden = true;
+      $("newPasswordGroup").hidden = true;
+      $("otpMessage").textContent = "";
+      $("otpMessage").className = "auth-message";
+      $("otpTitle").textContent = mode === "activate" ? "Activer votre compte" : "Récupérer votre compte";
+      $("otpDescription").textContent = mode === "activate"
+        ? "Confirmez votre numéro avec un code SMS, puis créez votre mot de passe personnel."
+        : "Un code de vérification sera envoyé au numéro associé à votre compte. Vous pourrez ensuite choisir un nouveau mot de passe.";
+      showAuthForm("otp");
+    }
+    $("activateLink").addEventListener("click", () => openOtpFlow("activate"));
+    $("forgotPasswordLink").addEventListener("click", () => openOtpFlow("reset"));
+    $("backToLogin").addEventListener("click", () => showAuthForm("login"));
+
+    $("sendOtpButton").addEventListener("click", async () => {
+      const message = $("otpMessage");
+      const phone = normalizePhone($("otpPhone").value);
+      if (!phone) {
+        message.textContent = "Entrez un numéro au format international, par exemple +243 976 958 158.";
+        message.className = "auth-message error";
+        return;
+      }
+      const secondsLeft = Math.ceil((60000 - (Date.now() - lastOtpSentAt)) / 1000);
+      if (lastOtpSentAt && secondsLeft > 0) {
+        message.textContent = "Veuillez patienter " + secondsLeft + " seconde(s) avant de demander un autre code.";
+        message.className = "auth-message error";
+        return;
+      }
+      $("sendOtpButton").disabled = true;
+      $("sendOtpButton").textContent = "Envoi en cours…";
+      message.textContent = "";
+      const {error} = await supabaseClient.auth.signInWithOtp({phone, options:{shouldCreateUser:false}});
+      $("sendOtpButton").disabled = false;
+      $("sendOtpButton").textContent = "Renvoyer le code SMS";
+      if (error) {
+        message.textContent = "Impossible d'envoyer le code. Vérifiez le numéro ou réessayez plus tard.";
+        message.className = "auth-message error";
+        return;
+      }
+      otpPhoneValue = phone;
+      lastOtpSentAt = Date.now();
+      $("otpPhone").value = phone;
+      $("otpPhone").disabled = true;
+      $("sendOtpButton").hidden = false;
+      $("otpCodeGroup").hidden = false;
+      $("verifyOtpButton").hidden = false;
+      message.textContent = "Code envoyé. Il est valable pendant 5 minutes. Vérifiez vos SMS.";
+      message.className = "auth-message success";
+    });
+
+    $("verifyOtpButton").addEventListener("click", async () => {
+      const token = $("otpCode").value.trim();
+      if (!/^\\d{6}$/.test(token)) {
+        $("otpMessage").textContent = "Saisissez le code à 6 chiffres reçu par SMS.";
+        $("otpMessage").className = "auth-message error";
+        return;
+      }
+      $("verifyOtpButton").disabled = true;
+      $("verifyOtpButton").textContent = "Vérification…";
+      const {data,error} = await supabaseClient.auth.verifyOtp({phone:otpPhoneValue,token,type:"sms"});
+      $("verifyOtpButton").disabled = false;
+      $("verifyOtpButton").textContent = "Vérifier le code";
+      if (error || !data.session) {
+        $("otpMessage").textContent = "Code invalide ou expiré. Demandez un nouveau code.";
+        $("otpMessage").className = "auth-message error";
+        return;
+      }
+      otpVerified = true;
+      $("otpPhoneGroup").hidden = true;
+      $("sendOtpButton").hidden = true;
+      $("otpCodeGroup").hidden = true;
+      $("verifyOtpButton").hidden = true;
+      $("newPasswordGroup").hidden = false;
+      $("otpMessage").textContent = "Numéro vérifié. Créez maintenant votre mot de passe.";
+      $("otpMessage").className = "auth-message success";
+    });
+
+    $("updatePasswordButton").addEventListener("click", async () => {
+      const password = $("newPassword").value;
+      const confirmation = $("confirmNewPassword").value;
+      if (!otpVerified) return;
+      if (password.length < 8) {
+        $("otpMessage").textContent = "Le mot de passe doit contenir au moins 8 caractères.";
+        $("otpMessage").className = "auth-message error";
+        return;
+      }
+      if (password !== confirmation) {
+        $("otpMessage").textContent = "Les deux mots de passe ne correspondent pas.";
+        $("otpMessage").className = "auth-message error";
+        return;
+      }
+      $("updatePasswordButton").disabled = true;
+      $("updatePasswordButton").textContent = "Enregistrement…";
+      const {data,error} = await supabaseClient.auth.updateUser({password});
+      $("updatePasswordButton").disabled = false;
+      $("updatePasswordButton").textContent = "Enregistrer mon mot de passe";
+      if (error) {
+        $("otpMessage").textContent = "Impossible d'enregistrer le mot de passe. Recommencez la vérification si votre session a expiré.";
+        $("otpMessage").className = "auth-message error";
+        return;
+      }
+      $("otpMessage").textContent = "Mot de passe enregistré. Ouverture de votre espace client…";
+      $("otpMessage").className = "auth-message success";
+      await showSession(data.user ? (await supabaseClient.auth.getSession()).data.session : null);
     });
     $("logoutButton").addEventListener("click", async () => {
       await supabaseClient.auth.signOut();
@@ -244,72 +376,13 @@
     $("statusFilter").addEventListener("change", renderGuests);
     function showAuthForm(formName) {
       $("loginForm").hidden = formName !== "login";
+      $("activateLink").hidden = formName !== "login";
       $("forgotPasswordLink").hidden = formName !== "login";
-      $("forgotPasswordForm").hidden = formName !== "forgot";
-      $("recoveryForm").hidden = formName !== "recovery";
+      $("otpFlowForm").hidden = formName !== "otp";
       $("loginMessage").textContent = "";
     }
 
-    $("forgotPasswordLink").addEventListener("click", () => {
-      $("resetEmail").value = $("email").value.trim();
-      $("resetEmailMessage").textContent = "";
-      $("resetEmailMessage").className = "auth-message";
-      showAuthForm("forgot");
-    });
-    $("backToLoginFromReset").addEventListener("click", () => showAuthForm("login"));
 
-    $("forgotPasswordForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const button = $("resetEmailButton");
-      const message = $("resetEmailMessage");
-      button.disabled = true;
-      button.textContent = "Envoi en cours…";
-      message.textContent = "";
-      message.className = "auth-message";
-      const redirectTo = window.location.origin + window.location.pathname;
-      const { error } = await supabaseClient.auth.resetPasswordForEmail($("resetEmail").value.trim(), { redirectTo });
-      button.disabled = false;
-      button.textContent = "Envoyer le lien";
-      if (error) {
-        message.textContent = "Impossible d'envoyer le lien. Réessayez dans quelques instants.";
-        message.className = "auth-message error";
-      } else {
-        message.textContent = "Si un compte existe pour cette adresse, un e-mail de récupération vient d'être envoyé. Vérifiez aussi vos courriers indésirables.";
-        message.className = "auth-message success";
-      }
-    });
-
-    $("recoveryForm").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const password = $("newPassword").value;
-      const confirmation = $("confirmNewPassword").value;
-      const message = $("recoveryMessage");
-      const button = $("updatePasswordButton");
-      message.className = "auth-message error";
-      if (password.length < 8) {
-        message.textContent = "Le mot de passe doit contenir au moins 8 caractères.";
-        return;
-      }
-      if (password !== confirmation) {
-        message.textContent = "Les deux mots de passe ne correspondent pas.";
-        return;
-      }
-      button.disabled = true;
-      button.textContent = "Enregistrement…";
-      const { error } = await supabaseClient.auth.updateUser({ password });
-      button.disabled = false;
-      button.textContent = "Enregistrer le nouveau mot de passe";
-      if (error) {
-        message.textContent = "La modification a échoué. Le lien peut avoir expiré. Demandez un nouveau lien de récupération.";
-        return;
-      }
-      message.className = "auth-message success";
-      message.textContent = "Votre mot de passe a été modifié avec succès. Vous pouvez maintenant vous connecter.";
-      $("recoveryForm").reset();
-      await supabaseClient.auth.signOut();
-      showAuthForm("login");
-      $("loginMessage").textContent = "Mot de passe modifié. Connectez-vous avec votre nouveau mot de passe.";
-    });
 
     supabaseClient.auth.getSession().then(({data}) => showSession(data.session));
     supabaseClient.auth.onAuthStateChange((event, session) => {
